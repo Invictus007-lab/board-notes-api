@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+python-multipart
+yt-dlp
+opencv-python-headless
+pillow
+imagehash
+img2pdf
+fpdf2
+google-generativeai
