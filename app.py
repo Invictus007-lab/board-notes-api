@@ -93,7 +93,7 @@ def process_video_job(job_id: str, video_path: str, is_url: bool, make_ai_notes:
             jobs[job_id]["status"] = "Fetching lecture video from YouTube..."
             local_video = f"{job_dir}/lecture.mp4"
             ydl_opts = {
-                "format": "bestvideo[height<=480][ext=mp4]/best[height<=480][ext=mp4]/worst",
+                "format": "best[height<=480]/bestvideo[height<=480]/best",
                 "outtmpl": local_video,
                 "noplaylist": True,
                 "quiet": True,
