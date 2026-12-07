@@ -23,7 +23,10 @@ GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")
 if GEMINI_KEY:
     genai.configure(api_key=GEMINI_KEY)
 
-COOKIE_FILE = "/etc/secrets/cookies.txt"
+COOKIE_FILE = "/tmp/cookies.txt"
+if os.path.exists("/etc/secrets/cookies.txt"):
+    shutil.copy("/etc/secrets/cookies.txt", COOKIE_FILE)
+
 jobs = {}
 os.makedirs("workspace", exist_ok=True)
 
