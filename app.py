@@ -97,6 +97,7 @@ def process_video_job(job_id: str, video_path: str, is_url: bool, make_ai_notes:
                 "outtmpl": local_video,
                 "noplaylist": True,
                 "quiet": True,
+                "js_runtimes": {"node": {}}
             }
             if os.path.exists(COOKIE_FILE):
                 ydl_opts["cookiefile"] = COOKIE_FILE
