@@ -23,13 +23,7 @@ GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")
 if GEMINI_KEY:
     genai.configure(api_key=GEMINI_KEY)
 
-# Render Environment Variable se YouTube cookies load karna
-YT_COOKIES = os.environ.get("YOUTUBE_COOKIES", "")
-COOKIE_FILE = "cookies.txt"
-if YT_COOKIES.strip():
-    with open(COOKIE_FILE, "w", encoding="utf-8") as f:
-        f.write(YT_COOKIES.strip())
-
+COOKIE_FILE = "/etc/secrets/cookies.txt"
 jobs = {}
 os.makedirs("workspace", exist_ok=True)
 
