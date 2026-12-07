@@ -36,7 +36,7 @@ def generate_ai_notes_pdf(slide_paths, output_pdf, job_id):
         return False
     try:
         jobs[job_id]["status"] = "Generating AI Enhanced Study Notes..."
-        model = genai.GenerativeModel("gemini-2.5-flash")
+        model = genai.GenerativeModel("gemini-3.5-flash-lite")
 
         step = max(1, len(slide_paths) // 40)
         selected = slide_paths[::step][:40]
