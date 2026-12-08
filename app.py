@@ -195,39 +195,62 @@ def process_caption_job(job_id: str, url: str, manual_text: str):
                 data = YouTubeTranscriptApi.get_transcript(vid, languages=['en', 'hi', 'en-IN'])
                 transcript_text = " ".join([x["text"] for x in data])
             except Exception:
-                raise Exception("YouTube ne Render server par captions block kar diye. Niche box mein captions paste karke try karo!")
+                raise Exception("YouTube ne Render server par captions block kar diye. Niche box mein captions paste ya file upload karo!")
 
         if not transcript_text:
-            raise Exception("YouTube link ya caption text mein se koi ek zaroor daalo!")
+            raise Exception("YouTube link, caption text, ya file mein se koi ek zaroor daalo!")
 
-        jobs[job_id]["status"] = "AI Notes bana raha hai (15-20 sec)..."
         model = genai.GenerativeModel("gemini-3.5-flash-lite")
-        prompt = (
-            "You are an expert teacher. Convert this lecture transcript into clean, well-structured, "
-            "exam-oriented study notes in clear English with headings, bullet points, key formulas, and definitions. "
-            "Do not use markdown asterisks (**) or emojis.\n\nTranscript:\n" + transcript_text[:30000]
-        )
-        res = model.generate_content(prompt)
-        notes_text = res.text.encode("latin-1", "replace").decode("latin-1")
+
+        # 6 ghante ke lecture ko 25,000 characters ke parts mein divide karna
+        chunk_size = 25000
+        chunks = [transcript_text[i:i+chunk_size] for i in range(0, len(transcript_text), chunk_size)]
+        all_notes = []
+
+        for idx, chunk in enumerate(chunks, 1):
+            jobs[job_id]["status"] = f"Writing Detailed AI Notes (Part {idx}/{len(chunks)})..."
+            prompt = (
+                f"You are an expert engineering/science teacher. This is Part {idx} of {len(chunks)} of a long lecture transcript "
+                "(it may be in Hindi, Hinglish, or English). Cover EVERY single topic, subtopic, formula, truth table, example, "
+                "and concept explained in this part in complete detail. Write exam-oriented study notes STRICTLY in clear English "
+                "using # for headings and - for bullet points. Do not skip anything and do not use ** or emojis.\n\nTranscript:\n" + chunk
+            )
+            res = model.generate_content(prompt)
+            all_notes.append(res.text)
+
+        full_notes = "\n\n".join(all_notes)
+        clean_text = full_notes.encode("latin-1", "replace").decode("latin-1")
 
         pdf = FPDF()
         pdf.set_auto_page_break(auto=True, margin=15)
         pdf.add_page()
         pdf.set_font("Helvetica", "B", 16)
-        pdf.cell(0, 10, "Board2Notes AI - Fast Lecture Notes", ln=True, align="C")
+        pdf.cell(0, 10, "Board2Notes AI - Complete Lecture Notes", ln=True, align="C")
         pdf.ln(5)
-        pdf.set_font("Helvetica", size=11)
-        pdf.multi_cell(0, 7, notes_text)
+        pdf.set_font("Helvetica", "", 11)
+
+        for line in clean_text.split("\n"):
+            line = line.strip()
+            if not line:
+                pdf.ln(2)
+            elif line.startswith("#"):
+                pdf.ln(3)
+                pdf.set_font("Helvetica", "B", 13)
+                pdf.multi_cell(0, 7, line.replace("#", "").strip())
+                pdf.set_font("Helvetica", "", 11)
+            else:
+                pdf.multi_cell(0, 6, line.replace("**", ""))
 
         notes_pdf = f"{job_dir}/AI_Enhanced_Notes.pdf"
         pdf.output(notes_pdf)
 
         jobs[job_id]["notes_pdf"] = notes_pdf
         jobs[job_id]["state"] = "done"
-        jobs[job_id]["status"] = "Fast AI Notes Ready!"
+        jobs[job_id]["status"] = f"Complete! Full {len(chunks)}-part AI Notes PDF Ready."
     except Exception as e:
         jobs[job_id]["state"] = "error"
         jobs[job_id]["status"] = f"Failed: {str(e)}"
+
 
 
 @app.get("/")
