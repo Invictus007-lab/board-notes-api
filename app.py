@@ -229,17 +229,19 @@ def process_caption_job(job_id: str, url: str, manual_text: str):
         pdf.ln(5)
         pdf.set_font("Helvetica", "", 11)
 
-        for line in clean_text.split("\n"):
+                for line in clean_text.split("\n"):
             line = line.strip()
+            pdf.set_x(pdf.l_margin)
             if not line:
                 pdf.ln(2)
             elif line.startswith("#"):
                 pdf.ln(3)
                 pdf.set_font("Helvetica", "B", 13)
-                pdf.multi_cell(0, 7, line.replace("#", "").strip())
+                pdf.multi_cell(pdf.epw, 7, line.replace("#", "").strip())
                 pdf.set_font("Helvetica", "", 11)
             else:
-                pdf.multi_cell(0, 6, line.replace("**", ""))
+                pdf.multi_cell(pdf.epw, 6, line.replace("**", ""))
+
 
         notes_pdf = f"{job_dir}/AI_Enhanced_Notes.pdf"
         pdf.output(notes_pdf)
