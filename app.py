@@ -216,3 +216,67 @@ def download_pdf(job_id: str, doc_type: str):
         filename = "Clean_Board_Slides.pdf" if doc_type == "slides" else "AI_Enhanced_Notes.pdf"
         return FileResponse(path, media_type="application/pdf", filename=filename)
     return {"error": "File not ready"}
+import re
+from fpdf import FPDF
+from youtube_transcript_api import YouTubeTranscriptApi
+
+def extract_video_id(url: str):
+    match = re.search(r"(?:v=|youtu\.be/|shorts/)([a-zA-Z0-9_-]{11})", url)
+    return match.group(1) if match else None
+
+def process_caption_job(job_id: str, url: str, manual_text: str):
+    job_dir = f"workspace/{job_id}"
+    os.makedirs(job_dir, exist_ok=True)
+    try:
+        transcript_text = manual_text.strip()
+        if not transcript_text and url.strip():
+            jobs[job_id]["status"] = "Fetching YouTube captions..."
+            vid = extract_video_id(url)
+            if not vid:
+                raise Exception("Invalid YouTube link!")
+            try:
+                data = YouTubeTranscriptApi.get_transcript(vid, languages=['en', 'hi', 'en-IN'])
+                transcript_text = " ".join([x["text"] for x in data])
+            except Exception:
+                raise Exception("YouTube ne Render server par captions block kar diye. Niche box mein captions paste karke try karo!")
+
+        if not transcript_text:
+            raise Exception("YouTube link ya caption text mein se koi ek zaroor daalo!")
+
+        jobs[job_id]["status"] = "AI Notes bana raha hai (15-20 sec)..."
+        model = genai.GenerativeModel("gemini-3.5-flash-lite")
+        prompt = (
+            "You are an expert teacher. Convert this lecture transcript into clean, well-structured, "
+            "exam-oriented study notes in clear English with headings, bullet points, key formulas, and definitions. "
+            "Do not use markdown asterisks (**) or emojis.\n\nTranscript:\n" + transcript_text[:30000]
+        )
+        res = model.generate_content(prompt)
+        notes_text = res.text.encode("latin-1", "replace").decode("latin-1")
+
+        pdf = FPDF()
+        pdf.set_auto_page_break(auto=True, margin=15)
+        pdf.add_page()
+        pdf.set_font("Helvetica", "B", 16)
+        pdf.cell(0, 10, "Board2Notes AI - Fast Lecture Notes", ln=True, align="C")
+        pdf.ln(5)
+        pdf.set_font("Helvetica", size=11)
+        pdf.multi_cell(0, 7, notes_text)
+
+        notes_pdf = f"{job_dir}/ai_notes.pdf"
+        pdf.output(notes_pdf)
+
+        jobs[job_id]["notes_pdf"] = notes_pdf
+        jobs[job_id]["has_notes"] = True
+        jobs[job_id]["has_slides"] = False
+        jobs[job_id]["state"] = "done"
+        jobs[job_id]["status"] = "Fast AI Notes Ready!"
+    except Exception as e:
+        jobs[job_id]["state"] = "error"
+        jobs[job_id]["status"] = f"Failed: {str(e)}"
+
+@app.post("/process-captions")
+async def process_captions(background_tasks: BackgroundTasks, url: str = Form(""), text: str = Form("")):
+    job_id = str(uuid.uuid4())[:8]
+    jobs[job_id] = {"state": "processing", "status": "Starting...", "has_notes": False, "has_slides": False}
+    background_tasks.add_task(process_caption_job, job_id, url, text)
+    return {"job_id": job_id}
