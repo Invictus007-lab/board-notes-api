@@ -258,11 +258,20 @@ async def process_upload(file: UploadFile = File(...), ai_notes: bool = Form(Tru
 
 
 @app.post("/process-captions")
-async def process_captions(background_tasks: BackgroundTasks, url: str = Form(""), text: str = Form("")):
+async def process_captions(
+    background_tasks: BackgroundTasks,
+    url: str = Form(""),
+    text: str = Form(""),
+    file: UploadFile = File(None),
+):
     job_id = str(uuid.uuid4())[:8]
+    if file and file.filename:
+        raw_bytes = await file.read()
+        text = raw_bytes.decode("utf-8", errors="ignore")
     jobs[job_id] = {"state": "processing", "status": "Starting...", "slides_pdf": None, "notes_pdf": None}
     background_tasks.add_task(process_caption_job, job_id, url, text)
     return {"job_id": job_id}
+
 
 
 @app.get("/status/{job_id}")
