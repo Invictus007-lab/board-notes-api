@@ -287,23 +287,3 @@ def download_pdf(job_id: str, doc_type: str):
         filename = "Clean_Board_Slides.pdf" if doc_type == "slides" else "AI_Enhanced_Notes.pdf"
         return FileResponse(path, media_type="application/pdf", filename=filename)
     return {"error": "File not ready"}
-notes_text)
-
-        notes_pdf = f"{job_dir}/ai_notes.pdf"
-        pdf.output(notes_pdf)
-
-        jobs[job_id]["notes_pdf"] = notes_pdf
-        jobs[job_id]["has_notes"] = True
-        jobs[job_id]["has_slides"] = False
-        jobs[job_id]["state"] = "done"
-        jobs[job_id]["status"] = "Fast AI Notes Ready!"
-    except Exception as e:
-        jobs[job_id]["state"] = "error"
-        jobs[job_id]["status"] = f"Failed: {str(e)}"
-
-@app.post("/process-captions")
-async def process_captions(background_tasks: BackgroundTasks, url: str = Form(""), text: str = Form("")):
-    job_id = str(uuid.uuid4())[:8]
-    jobs[job_id] = {"state": "processing", "status": "Starting...", "has_notes": False, "has_slides": False}
-    background_tasks.add_task(process_caption_job, job_id, url, text)
-    return {"job_id": job_id}
