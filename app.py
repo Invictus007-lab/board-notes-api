@@ -216,6 +216,7 @@ def download_pdf(job_id: str, doc_type: str):
         filename = "Clean_Board_Slides.pdf" if doc_type == "slides" else "AI_Enhanced_Notes.pdf"
         return FileResponse(path, media_type="application/pdf", filename=filename)
     return {"error": "File not ready"}
+    from fastapi import BackgroundTasks
 import re
 from fpdf import FPDF
 from youtube_transcript_api import YouTubeTranscriptApi
