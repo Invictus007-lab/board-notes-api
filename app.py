@@ -1,4 +1,9 @@
-import os, uuid, glob, shutil, threading
+import os
+import re
+import uuid
+import glob
+import shutil
+import threading
 import cv2
 import img2pdf
 import imagehash
@@ -6,7 +11,8 @@ from PIL import Image
 from fpdf import FPDF
 import yt_dlp
 import google.generativeai as genai
-from fastapi import FastAPI, UploadFile, File, Form
+from youtube_transcript_api import YouTubeTranscriptApi
+from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
@@ -167,68 +173,18 @@ def process_video_job(job_id: str, video_path: str, is_url: bool, make_ai_notes:
         jobs[job_id]["status"] = f"Processing failed: {str(e)[:120]}"
 
 
-@app.get("/")
-def home():
-    return {"message": "Board2Notes Engine is LIVE"}
-
-
-@app.post("/process-url")
-def process_url(url: str = Form(...), ai_notes: bool = Form(True)):
-    job_id = str(uuid.uuid4())[:8]
-    jobs[job_id] = {"state": "processing", "status": "Initializing request...", "slides_pdf": None, "notes_pdf": None}
-    threading.Thread(target=process_video_job, args=(job_id, url, True, ai_notes)).start()
-    return {"job_id": job_id}
-
-
-@app.post("/process-upload")
-async def process_upload(file: UploadFile = File(...), ai_notes: bool = Form(True)):
-    job_id = str(uuid.uuid4())[:8]
-    job_dir = f"workspace/{job_id}"
-    os.makedirs(job_dir, exist_ok=True)
-    file_path = f"{job_dir}/uploaded.mp4"
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-
-    jobs[job_id] = {"state": "processing", "status": "Upload complete. Starting board scan...", "slides_pdf": None, "notes_pdf": None}
-    threading.Thread(target=process_video_job, args=(job_id, file_path, False, ai_notes)).start()
-    return {"job_id": job_id}
-
-
-@app.get("/status/{job_id}")
-def get_status(job_id: str):
-    if job_id not in jobs:
-        return {"state": "error", "status": "Invalid session ID."}
-    j = jobs[job_id]
-    return {
-        "state": j["state"],
-        "status": j["status"],
-        "has_slides": j["slides_pdf"] is not None,
-        "has_notes": j["notes_pdf"] is not None,
-    }
-
-
-@app.get("/download/{job_id}/{doc_type}")
-def download_pdf(job_id: str, doc_type: str):
-    if job_id not in jobs:
-        return {"error": "Not found"}
-    path = jobs[job_id]["slides_pdf"] if doc_type == "slides" else jobs[job_id]["notes_pdf"]
-    if path and os.path.exists(path):
-        filename = "Clean_Board_Slides.pdf" if doc_type == "slides" else "AI_Enhanced_Notes.pdf"
-        return FileResponse(path, media_type="application/pdf", filename=filename)
-    return {"error": "File not ready"}
-    from fastapi import BackgroundTasks
-import re
-from fpdf import FPDF
-from youtube_transcript_api import YouTubeTranscriptApi
-
 def extract_video_id(url: str):
     match = re.search(r"(?:v=|youtu\.be/|shorts/)([a-zA-Z0-9_-]{11})", url)
     return match.group(1) if match else None
+
 
 def process_caption_job(job_id: str, url: str, manual_text: str):
     job_dir = f"workspace/{job_id}"
     os.makedirs(job_dir, exist_ok=True)
     try:
+        if not GEMINI_KEY:
+            raise Exception("GEMINI_API_KEY missing hai Render Environment mein!")
+
         transcript_text = manual_text.strip()
         if not transcript_text and url.strip():
             jobs[job_id]["status"] = "Fetching YouTube captions..."
@@ -262,6 +218,76 @@ def process_caption_job(job_id: str, url: str, manual_text: str):
         pdf.ln(5)
         pdf.set_font("Helvetica", size=11)
         pdf.multi_cell(0, 7, notes_text)
+
+        notes_pdf = f"{job_dir}/AI_Enhanced_Notes.pdf"
+        pdf.output(notes_pdf)
+
+        jobs[job_id]["notes_pdf"] = notes_pdf
+        jobs[job_id]["state"] = "done"
+        jobs[job_id]["status"] = "Fast AI Notes Ready!"
+    except Exception as e:
+        jobs[job_id]["state"] = "error"
+        jobs[job_id]["status"] = f"Failed: {str(e)}"
+
+
+@app.get("/")
+def home():
+    return {"message": "Board2Notes Engine is LIVE"}
+
+
+@app.post("/process-url")
+def process_url(url: str = Form(...), ai_notes: bool = Form(True)):
+    job_id = str(uuid.uuid4())[:8]
+    jobs[job_id] = {"state": "processing", "status": "Initializing request...", "slides_pdf": None, "notes_pdf": None}
+    threading.Thread(target=process_video_job, args=(job_id, url, True, ai_notes)).start()
+    return {"job_id": job_id}
+
+
+@app.post("/process-upload")
+async def process_upload(file: UploadFile = File(...), ai_notes: bool = Form(True)):
+    job_id = str(uuid.uuid4())[:8]
+    job_dir = f"workspace/{job_id}"
+    os.makedirs(job_dir, exist_ok=True)
+    file_path = f"{job_dir}/uploaded.mp4"
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+
+    jobs[job_id] = {"state": "processing", "status": "Upload complete. Starting board scan...", "slides_pdf": None, "notes_pdf": None}
+    threading.Thread(target=process_video_job, args=(job_id, file_path, False, ai_notes)).start()
+    return {"job_id": job_id}
+
+
+@app.post("/process-captions")
+async def process_captions(background_tasks: BackgroundTasks, url: str = Form(""), text: str = Form("")):
+    job_id = str(uuid.uuid4())[:8]
+    jobs[job_id] = {"state": "processing", "status": "Starting...", "slides_pdf": None, "notes_pdf": None}
+    background_tasks.add_task(process_caption_job, job_id, url, text)
+    return {"job_id": job_id}
+
+
+@app.get("/status/{job_id}")
+def get_status(job_id: str):
+    if job_id not in jobs:
+        return {"state": "error", "status": "Invalid session ID."}
+    j = jobs[job_id]
+    return {
+        "state": j["state"],
+        "status": j["status"],
+        "has_slides": j["slides_pdf"] is not None,
+        "has_notes": j["notes_pdf"] is not None,
+    }
+
+
+@app.get("/download/{job_id}/{doc_type}")
+def download_pdf(job_id: str, doc_type: str):
+    if job_id not in jobs:
+        return {"error": "Not found"}
+    path = jobs[job_id]["slides_pdf"] if doc_type == "slides" else jobs[job_id]["notes_pdf"]
+    if path and os.path.exists(path):
+        filename = "Clean_Board_Slides.pdf" if doc_type == "slides" else "AI_Enhanced_Notes.pdf"
+        return FileResponse(path, media_type="application/pdf", filename=filename)
+    return {"error": "File not ready"}
+notes_text)
 
         notes_pdf = f"{job_dir}/ai_notes.pdf"
         pdf.output(notes_pdf)
