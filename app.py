@@ -135,7 +135,7 @@ def process_video_job(job_id: str, video_path: str, is_url: bool, make_ai_notes:
             pil_img = Image.fromarray(rgb)
             curr_hash = imagehash.phash(pil_img)
 
-            if last_hash is None or (curr_hash - last_hash) > 12:
+            if last_hash is None or (curr_hash - last_hash) > 5:
                 slide_count += 1
                 cv2.imwrite(f"{slides_dir}/slide_{slide_count:04d}.jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 75])
                 last_hash = curr_hash
