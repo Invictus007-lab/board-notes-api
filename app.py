@@ -99,6 +99,19 @@ YOUTUBE_NO_COOKIE_PROFILES = [
 log_cookie_status()
 
 
+class _YoutubeLogger:
+    """Surface yt-dlp warnings/errors in Render logs without printing secrets."""
+
+    def debug(self, msg):
+        pass
+
+    def warning(self, msg):
+        print(f"[yt-dlp warning] {msg}", flush=True)
+
+    def error(self, msg):
+        print(f"[yt-dlp error] {msg}", flush=True)
+
+
 def download_youtube_video(url: str, job_dir: str) -> str:
     """Download a YouTube lecture, using cookies when available and client fallbacks otherwise."""
     has_cookies, _ = log_cookie_status()
@@ -114,7 +127,8 @@ def download_youtube_video(url: str, job_dir: str) -> str:
             "outtmpl": output_template,
             "noplaylist": True,
             "quiet": True,
-            "no_warnings": True,
+            "no_warnings": False,
+            "logger": _YoutubeLogger(),
             "overwrites": True,
             "socket_timeout": 20,
             "retries": 3,
