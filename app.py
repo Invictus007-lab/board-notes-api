@@ -113,7 +113,7 @@ class _YoutubeLogger:
     """Surface yt-dlp warnings/errors in Render logs without printing secrets."""
 
     def debug(self, msg):
-        if any(k in msg.lower() for k in ("jsc", "solver", "challenge", "ejs", "node")):
+        if msg and not msg.startswith("_[") and len(msg) < 400:
             print(f"[yt-dlp debug] {msg}", flush=True)
 
     def warning(self, msg):
