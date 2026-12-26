@@ -110,7 +110,7 @@ def download_youtube_video(url: str, job_dir: str) -> str:
         profile = dict(profile)
         remote_components = profile.pop("remote_components", None)
         ydl_opts = {
-            "format": "best[height<=480][ext=mp4]/best[height<=480]/best",
+            "format": "bv*[height<=720]+ba/b[height<=720]/bv*+ba/b",
             "outtmpl": output_template,
             "noplaylist": True,
             "quiet": True,
@@ -138,7 +138,9 @@ def download_youtube_video(url: str, job_dir: str) -> str:
                 return sorted(downloaded)[0]
             errors.append(f"{client_label}: no output file")
         except Exception as e:
-            errors.append(f"{client_label}: {str(e)[:200]}")
+            msg = str(e)[:200]
+            errors.append(f"{client_label}: {msg}")
+            print(f"[YouTube download] client={client_label} failed: {msg}", flush=True)
 
     raise RuntimeError(
         "YouTube blocked this server's IP. Set the YOUTUBE_COOKIES env var "
