@@ -1,7 +1,7 @@
 fastapi
 uvicorn
 python-multipart
-yt-dlp
+yt-dlp>=2026.12.12
 opencv-python-headless
 pillow
 imagehash

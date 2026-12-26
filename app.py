@@ -34,27 +34,61 @@ COOKIE_FILE = "/tmp/cookies.txt"
 
 
 def setup_youtube_cookies():
-    """Load YouTube cookies from env vars or a Render secret file, if configured."""
+    """Load YouTube cookies from env vars or a Render secret file; return (ok, source)."""
+    import base64
+
     raw = os.environ.get("YOUTUBE_COOKIES", "").strip()
     encoded = os.environ.get("YOUTUBE_COOKIES_B64", "").strip()
     secret_path = os.environ.get("YOUTUBE_COOKIES_PATH", "/etc/secrets/cookies.txt")
 
-    if raw:
-        with open(COOKIE_FILE, "w", encoding="utf-8") as f:
-            f.write(raw if raw.endswith("\n") else raw + "\n")
-    elif encoded:
-        import base64
-        with open(COOKIE_FILE, "wb") as f:
-            f.write(base64.b64decode(encoded))
-    elif secret_path and os.path.exists(secret_path):
-        shutil.copy(secret_path, COOKIE_FILE)
+    source = "none"
+    try:
+        if raw:
+            with open(COOKIE_FILE, "w", encoding="utf-8") as f:
+                f.write(raw if raw.endswith("\n") else raw + "\n")
+            source = "YOUTUBE_COOKIES"
+        elif encoded:
+            decoded = base64.b64decode(encoded, validate=True)
+            with open(COOKIE_FILE, "wb") as f:
+                f.write(decoded)
+            source = "YOUTUBE_COOKIES_B64"
+        elif secret_path and os.path.exists(secret_path):
+            shutil.copy(secret_path, COOKIE_FILE)
+            source = "YOUTUBE_COOKIES_PATH"
+    except Exception as e:
+        print(f"[YouTube cookies] Failed to load cookies ({type(e).__name__}): {str(e)[:120]}", flush=True)
+        return False, "invalid"
 
-    return os.path.isfile(COOKIE_FILE) and os.path.getsize(COOKIE_FILE) > 0
+    size = os.path.getsize(COOKIE_FILE) if os.path.isfile(COOKIE_FILE) else 0
+    return size > 0, source
 
 
-# YouTube frequently blocks cloud/datacenter IPs with a bot-check. Try alternative
-# player clients first (android_vr/ios/tv), then fall back to the normal web client.
-YOUTUBE_EXTRACTOR_PROFILES = [
+def log_cookie_status():
+    """Log cookie detection and file size without ever printing secret values."""
+    has_cookies, source = setup_youtube_cookies()
+    size = os.path.getsize(COOKIE_FILE) if os.path.isfile(COOKIE_FILE) else 0
+    print(
+        f"[YouTube cookies] YOUTUBE_COOKIES={'set' if os.environ.get('YOUTUBE_COOKIES', '').strip() else 'unset'}, "
+        f"YOUTUBE_COOKIES_B64={'set' if os.environ.get('YOUTUBE_COOKIES_B64', '').strip() else 'unset'}, "
+        f"active_source={source}, {COOKIE_FILE}={size} bytes, yt_dlp={getattr(yt_dlp.version, '__version__', 'unknown')}",
+        flush=True,
+    )
+    return has_cookies, source
+
+
+# With logged-in cookies, use cookie-compatible clients (default/web/mweb/tv_embedded).
+# android_vr ignores bot-check cookies and fails with "Failed to extract any player response",
+# so only use the android_vr/ios fallback chain when no cookies are configured.
+YOUTUBE_COOKIE_PROFILES = [
+    {},
+    {"player_client": ["web"]},
+    {"player_client": ["mweb"]},
+    {"player_client": ["tv_embedded"]},
+    {"player_client": ["web_safari"]},
+    {"player_client": ["web", "mweb", "tv_embedded"], "remote_components": ["ejs:github"]},
+]
+
+YOUTUBE_NO_COOKIE_PROFILES = [
     {"player_client": ["android_vr"], "player_skip": ["webpage", "configs"]},
     {"player_client": ["android_vr", "ios"]},
     {"player_client": ["tv_embedded", "web_safari"]},
@@ -62,13 +96,17 @@ YOUTUBE_EXTRACTOR_PROFILES = [
 ]
 
 
+log_cookie_status()
+
+
 def download_youtube_video(url: str, job_dir: str) -> str:
-    """Download a YouTube lecture, working around cloud-IP bot checks."""
-    has_cookies = setup_youtube_cookies()
+    """Download a YouTube lecture, using cookies when available and client fallbacks otherwise."""
+    has_cookies, _ = log_cookie_status()
+    profiles = YOUTUBE_COOKIE_PROFILES if has_cookies else YOUTUBE_NO_COOKIE_PROFILES
     output_template = f"{job_dir}/lecture.%(ext)s"
     errors = []
 
-    for profile in YOUTUBE_EXTRACTOR_PROFILES:
+    for profile in profiles:
         profile = dict(profile)
         remote_components = profile.pop("remote_components", None)
         ydl_opts = {
@@ -83,22 +121,24 @@ def download_youtube_video(url: str, job_dir: str) -> str:
             "fragment_retries": 3,
             "extractor_retries": 2,
             "js_runtimes": {"node": {}},
-            "extractor_args": {"youtube": profile},
         }
+        if profile:
+            ydl_opts["extractor_args"] = {"youtube": profile}
         if remote_components:
             ydl_opts["remote_components"] = remote_components
         if has_cookies:
             ydl_opts["cookiefile"] = COOKIE_FILE
 
+        client_label = profile.get("player_client", ["default"])[0]
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 ydl.extract_info(url, download=True)
             downloaded = [p for p in glob.glob(f"{job_dir}/lecture.*") if not p.endswith((".part", ".ytdl"))]
             if downloaded:
                 return sorted(downloaded)[0]
-            errors.append(f"{profile.get('player_client')}: no output file")
+            errors.append(f"{client_label}: no output file")
         except Exception as e:
-            errors.append(f"{profile.get('player_client')}: {str(e)[:200]}")
+            errors.append(f"{client_label}: {str(e)[:200]}")
 
     raise RuntimeError(
         "YouTube blocked this server's IP. Set the YOUTUBE_COOKIES env var "
