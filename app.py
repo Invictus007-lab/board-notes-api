@@ -30,8 +30,81 @@ if GEMINI_KEY:
     genai.configure(api_key=GEMINI_KEY)
 
 COOKIE_FILE = "/tmp/cookies.txt"
-if os.path.exists("/etc/secrets/cookies.txt"):
-    shutil.copy("/etc/secrets/cookies.txt", COOKIE_FILE)
+
+
+def setup_youtube_cookies():
+    """Load YouTube cookies from env vars or a Render secret file, if configured."""
+    raw = os.environ.get("YOUTUBE_COOKIES", "").strip()
+    encoded = os.environ.get("YOUTUBE_COOKIES_B64", "").strip()
+    secret_path = os.environ.get("YOUTUBE_COOKIES_PATH", "/etc/secrets/cookies.txt")
+
+    if raw:
+        with open(COOKIE_FILE, "w", encoding="utf-8") as f:
+            f.write(raw if raw.endswith("\n") else raw + "\n")
+    elif encoded:
+        import base64
+        with open(COOKIE_FILE, "wb") as f:
+            f.write(base64.b64decode(encoded))
+    elif secret_path and os.path.exists(secret_path):
+        shutil.copy(secret_path, COOKIE_FILE)
+
+    return os.path.isfile(COOKIE_FILE) and os.path.getsize(COOKIE_FILE) > 0
+
+
+# YouTube frequently blocks cloud/datacenter IPs with a bot-check. Try alternative
+# player clients first (android_vr/ios/tv), then fall back to the normal web client.
+YOUTUBE_EXTRACTOR_PROFILES = [
+    {"player_client": ["android_vr"], "player_skip": ["webpage", "configs"]},
+    {"player_client": ["android_vr", "ios"]},
+    {"player_client": ["tv_embedded", "web_safari"]},
+    {"player_client": ["android", "mweb", "web"], "remote_components": ["ejs:github"]},
+]
+
+
+def download_youtube_video(url: str, job_dir: str) -> str:
+    """Download a YouTube lecture, working around cloud-IP bot checks."""
+    has_cookies = setup_youtube_cookies()
+    output_template = f"{job_dir}/lecture.%(ext)s"
+    errors = []
+
+    for profile in YOUTUBE_EXTRACTOR_PROFILES:
+        profile = dict(profile)
+        remote_components = profile.pop("remote_components", None)
+        ydl_opts = {
+            "format": "best[height<=480][ext=mp4]/best[height<=480]/best",
+            "outtmpl": output_template,
+            "noplaylist": True,
+            "quiet": True,
+            "no_warnings": True,
+            "overwrites": True,
+            "socket_timeout": 20,
+            "retries": 3,
+            "fragment_retries": 3,
+            "extractor_retries": 2,
+            "js_runtimes": {"node": {}},
+            "extractor_args": {"youtube": profile},
+        }
+        if remote_components:
+            ydl_opts["remote_components"] = remote_components
+        if has_cookies:
+            ydl_opts["cookiefile"] = COOKIE_FILE
+
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                ydl.extract_info(url, download=True)
+            downloaded = [p for p in glob.glob(f"{job_dir}/lecture.*") if not p.endswith((".part", ".ytdl"))]
+            if downloaded:
+                return sorted(downloaded)[0]
+            errors.append(f"{profile.get('player_client')}: no output file")
+        except Exception as e:
+            errors.append(f"{profile.get('player_client')}: {str(e)[:200]}")
+
+    raise RuntimeError(
+        "YouTube blocked this server's IP. Set the YOUTUBE_COOKIES env var "
+        "(Netscape cookies.txt content, or YOUTUBE_COOKIES_B64 / /etc/secrets/cookies.txt) "
+        "and retry. Attempts: " + " | ".join(errors[:3])
+    )
+
 
 jobs = {}
 os.makedirs("workspace", exist_ok=True)
@@ -97,20 +170,7 @@ def process_video_job(job_id: str, video_path: str, is_url: bool, make_ai_notes:
     try:
         if is_url:
             jobs[job_id]["status"] = "Fetching lecture video from YouTube..."
-            local_video = f"{job_dir}/lecture.mp4"
-            ydl_opts = {
-                "format": "best[height<=480]/bestvideo[height<=480]/best",
-                "outtmpl": local_video,
-                "noplaylist": True,
-                "quiet": True,
-                "js_runtimes": {"node": {}}
-            }
-            if os.path.exists(COOKIE_FILE):
-                ydl_opts["cookiefile"] = COOKIE_FILE
-
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                ydl.download([video_path])
-            video_path = local_video
+            video_path = download_youtube_video(video_path, job_dir)
 
         jobs[job_id]["status"] = "Scanning lecture board & filtering duplicates..."
         cap = cv2.VideoCapture(video_path)
@@ -170,7 +230,7 @@ def process_video_job(job_id: str, video_path: str, is_url: bool, make_ai_notes:
 
     except Exception as e:
         jobs[job_id]["state"] = "error"
-        jobs[job_id]["status"] = f"Processing failed: {str(e)[:120]}"
+        jobs[job_id]["status"] = f"Processing failed: {str(e)[:300]}"
 
 
 def extract_video_id(url: str):
