@@ -99,17 +99,31 @@ YOUTUBE_NO_COOKIE_PROFILES = [
 log_cookie_status()
 
 
+def log_runtime_status():
+    """Report JS runtime availability (needed by yt-dlp for YouTube challenges)."""
+    import subprocess
+    try:
+        out = subprocess.check_output(["node", "--version"], stderr=subprocess.STDOUT, timeout=5).decode().strip()
+    except Exception as e:
+        out = f"unavailable ({type(e).__name__})"
+    print(f"[YouTube runtime] node={out}", flush=True)
+
+
 class _YoutubeLogger:
     """Surface yt-dlp warnings/errors in Render logs without printing secrets."""
 
     def debug(self, msg):
-        pass
+        if any(k in msg.lower() for k in ("jsc", "solver", "challenge", "ejs", "node")):
+            print(f"[yt-dlp debug] {msg}", flush=True)
 
     def warning(self, msg):
         print(f"[yt-dlp warning] {msg}", flush=True)
 
     def error(self, msg):
         print(f"[yt-dlp error] {msg}", flush=True)
+
+
+log_runtime_status()
 
 
 def download_youtube_video(url: str, job_dir: str) -> str:
