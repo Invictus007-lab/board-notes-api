@@ -158,8 +158,10 @@ def download_youtube_video(url: str, job_dir: str) -> str:
         }
         if profile:
             ydl_opts["extractor_args"] = {"youtube": profile}
-        # Ensure JS challenge solver is available (needed for YouTube n-challenge).
-        ydl_opts["remote_components"] = remote_components or ["ejs:github"]
+        # yt-dlp-ejs is installed in the image and node is available via js_runtimes.
+        # Only pass remote_components when a profile explicitly needs them.
+        if remote_components:
+            ydl_opts["remote_components"] = remote_components
         if has_cookies:
             ydl_opts["cookiefile"] = COOKIE_FILE
 
@@ -176,10 +178,14 @@ def download_youtube_video(url: str, job_dir: str) -> str:
             errors.append(f"{client_label}: {msg}")
             print(f"[YouTube download] client={client_label} failed: {msg}", flush=True)
 
+    joined = " | ".join(errors[:3])
+    lower = joined.lower()
+    if "video unavailable" in lower or "private video" in lower or "this video is private" in lower or "not available" in lower:
+        raise RuntimeError(f"YouTube could not provide this video. Attempts: {joined}")
     raise RuntimeError(
         "YouTube blocked this server's IP. Set the YOUTUBE_COOKIES env var "
         "(Netscape cookies.txt content, or YOUTUBE_COOKIES_B64 / /etc/secrets/cookies.txt) "
-        "and retry. Attempts: " + " | ".join(errors[:3])
+        "and retry. Attempts: " + joined
     )
 
 
