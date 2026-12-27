@@ -85,14 +85,14 @@ YOUTUBE_COOKIE_PROFILES = [
     {"player_client": ["mweb"]},
     {"player_client": ["tv_embedded"]},
     {"player_client": ["web_safari"]},
-    {"player_client": ["web", "mweb", "tv_embedded"], "remote_components": ["ejs:github"]},
+    {"player_client": ["web", "mweb", "tv_embedded"]},
 ]
 
 YOUTUBE_NO_COOKIE_PROFILES = [
     {"player_client": ["android_vr"], "player_skip": ["webpage", "configs"]},
     {"player_client": ["android_vr", "ios"]},
     {"player_client": ["tv_embedded", "web_safari"]},
-    {"player_client": ["android", "mweb", "web"], "remote_components": ["ejs:github"]},
+    {"player_client": ["android", "mweb", "web"]},
 ]
 
 
@@ -103,19 +103,16 @@ def log_runtime_status():
     """Report JS runtime availability (needed by yt-dlp for YouTube challenges)."""
     import subprocess
     try:
-        out = subprocess.check_output(["node", "--version"], stderr=subprocess.STDOUT, timeout=5).decode().strip()
+        out = subprocess.check_output(["deno", "--version"], stderr=subprocess.STDOUT, timeout=5).decode().strip().splitlines()[0]
     except Exception as e:
         out = f"unavailable ({type(e).__name__})"
     ejs_version = "missing"
-    ejs_location = "unknown"
     try:
         import yt_dlp_ejs
         ejs_version = getattr(yt_dlp_ejs, "__version__", "installed")
-        ejs_location = getattr(yt_dlp_ejs, "__file__", "no-file") or "no-file"
     except Exception as e:
         ejs_version = f"import-error:{type(e).__name__}"
-        ejs_location = f"import-error:{type(e).__name__}"
-    print(f"[YouTube runtime] node={out}, yt_dlp_ejs={ejs_version}, ejs_file={ejs_location}", flush=True)
+    print(f"[YouTube runtime] deno={out}, yt_dlp_ejs={ejs_version}", flush=True)
 
 
 class _YoutubeLogger:
@@ -144,7 +141,6 @@ def download_youtube_video(url: str, job_dir: str) -> str:
 
     for profile in profiles:
         profile = dict(profile)
-        remote_components = profile.pop("remote_components", None)
         ydl_opts = {
             "format": "bv*[height<=720]+ba/b[height<=720]/bv*+ba/b",
             "outtmpl": output_template,
@@ -157,14 +153,9 @@ def download_youtube_video(url: str, job_dir: str) -> str:
             "retries": 3,
             "fragment_retries": 3,
             "extractor_retries": 2,
-            "js_runtimes": {"node": {}},
         }
         if profile:
             ydl_opts["extractor_args"] = {"youtube": profile}
-        # yt-dlp-ejs is installed in the image and node is available via js_runtimes.
-        # Only pass remote_components when a profile explicitly needs them.
-        if remote_components:
-            ydl_opts["remote_components"] = remote_components
         if has_cookies:
             ydl_opts["cookiefile"] = COOKIE_FILE
 

@@ -1,8 +1,7 @@
 fastapi
 uvicorn
 python-multipart
-yt-dlp>=2026.12.12
-yt-dlp-ejs>=0.9.0
+yt-dlp[default,deno]>=2026.12.12
 opencv-python-headless
 pillow
 imagehash
