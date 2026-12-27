@@ -180,8 +180,14 @@ def download_youtube_video(url: str, job_dir: str) -> str:
 
     joined = " | ".join(errors[:3])
     lower = joined.lower()
-    if "video unavailable" in lower or "private video" in lower or "this video is private" in lower or "not available" in lower:
-        raise RuntimeError(f"YouTube could not provide this video. Attempts: {joined}")
+    if "sign in to confirm" in lower or "cookies are no longer valid" in lower or "account cookies" in lower:
+        raise RuntimeError(
+            "YouTube rejected the server request (bot check or expired/rotated cookies). "
+            "Export fresh YouTube cookies as cookies.txt and update YOUTUBE_COOKIES_B64 in Render, then retry. "
+            f"Attempts: {joined}"
+        )
+    if "this video is unavailable" in lower or "video unavailable" in lower or "private video" in lower or "this video is private" in lower:
+        raise RuntimeError(f"YouTube reports this video is unavailable/private. Attempts: {joined}")
     raise RuntimeError(
         "YouTube blocked this server's IP. Set the YOUTUBE_COOKIES env var "
         "(Netscape cookies.txt content, or YOUTUBE_COOKIES_B64 / /etc/secrets/cookies.txt) "
