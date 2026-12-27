@@ -106,7 +106,13 @@ def log_runtime_status():
         out = subprocess.check_output(["node", "--version"], stderr=subprocess.STDOUT, timeout=5).decode().strip()
     except Exception as e:
         out = f"unavailable ({type(e).__name__})"
-    print(f"[YouTube runtime] node={out}", flush=True)
+    ejs_version = "missing"
+    try:
+        import yt_dlp_ejs
+        ejs_version = getattr(yt_dlp_ejs, "__version__", "installed")
+    except Exception as e:
+        ejs_version = f"import-error:{type(e).__name__}"
+    print(f"[YouTube runtime] node={out}, yt_dlp_ejs={ejs_version}", flush=True)
 
 
 class _YoutubeLogger:
@@ -152,8 +158,8 @@ def download_youtube_video(url: str, job_dir: str) -> str:
         }
         if profile:
             ydl_opts["extractor_args"] = {"youtube": profile}
-        if remote_components:
-            ydl_opts["remote_components"] = remote_components
+        # Ensure JS challenge solver is available (needed for YouTube n-challenge).
+        ydl_opts["remote_components"] = remote_components or ["ejs:github"]
         if has_cookies:
             ydl_opts["cookiefile"] = COOKIE_FILE
 
