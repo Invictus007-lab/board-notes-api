@@ -107,12 +107,15 @@ def log_runtime_status():
     except Exception as e:
         out = f"unavailable ({type(e).__name__})"
     ejs_version = "missing"
+    ejs_location = "unknown"
     try:
         import yt_dlp_ejs
         ejs_version = getattr(yt_dlp_ejs, "__version__", "installed")
+        ejs_location = getattr(yt_dlp_ejs, "__file__", "no-file") or "no-file"
     except Exception as e:
         ejs_version = f"import-error:{type(e).__name__}"
-    print(f"[YouTube runtime] node={out}, yt_dlp_ejs={ejs_version}", flush=True)
+        ejs_location = f"import-error:{type(e).__name__}"
+    print(f"[YouTube runtime] node={out}, yt_dlp_ejs={ejs_version}, ejs_file={ejs_location}", flush=True)
 
 
 class _YoutubeLogger:
