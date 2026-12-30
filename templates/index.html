@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Board2Notes — Transcript to Exam Notes</title>
+  <style>
+    :root {
+      --blue: #2563eb;
+      --blue-dark: #1e40af;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --line: #dbe4f0;
+      --bg: #f4f8ff;
+      --card: #ffffff;
+      --green: #15803d;
+      --green-bg: #eefaf2;
+      --red: #b91c1c;
+      --red-bg: #fef2f2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      font-family: "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
+      background:
+        radial-gradient(circle at 12% 8%, #dbeafe 0, transparent 32%),
+        radial-gradient(circle at 88% 0%, #d1fae5 0, transparent 28%),
+        linear-gradient(180deg, #f8fbff 0%, var(--bg) 100%);
+    }
+    .page { max-width: 860px; margin: 0 auto; padding: 40px 18px 64px; }
+    .hero { text-align: center; margin-bottom: 28px; }
+    .badge {
+      display: inline-block; padding: 5px 12px; border-radius: 999px;
+      background: #dbeafe; color: var(--blue-dark); font-size: 12px; font-weight: 700;
+      letter-spacing: .04em; text-transform: uppercase;
+    }
+    h1 { margin: 14px 0 8px; font-size: clamp(27px, 4.4vw, 40px); letter-spacing: -.02em; }
+    .sub { margin: 0 auto; max-width: 640px; color: var(--muted); font-size: 15.5px; line-height: 1.55; }
+    .card {
+      background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+      box-shadow: 0 18px 50px rgba(37, 99, 235, .09); padding: 22px;
+    }
+    .tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      background: #eff6ff; border: 1px solid #dbeafe; border-radius: 14px; padding: 6px; margin-bottom: 22px;
+    }
+    .tab {
+      border: 0; border-radius: 10px; padding: 12px 10px; cursor: pointer;
+      background: transparent; color: #475569; font-size: 14.5px; font-weight: 700;
+      transition: .18s ease;
+    }
+    .tab:hover { color: var(--blue-dark); }
+    .tab.active { background: #fff; color: var(--blue-dark); box-shadow: 0 3px 10px rgba(30, 64, 175, .12); }
+    .tab small { display: block; font-weight: 500; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    label { display: block; font-weight: 650; font-size: 13.5px; margin: 0 0 7px; }
+    .hint { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+    input[type="text"], input[type="url"], textarea {
+      width: 100%; border: 1.5px solid #cbd5e1; border-radius: 12px; background: #fff;
+      padding: 12px 13px; font-size: 14.5px; font-family: inherit; color: var(--ink);
+      outline: none; transition: border-color .15s, box-shadow .15s;
+    }
+    input:focus, textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 4px rgba(37, 99, 235, .12); }
+    textarea { min-height: 190px; resize: vertical; line-height: 1.5; }
+    .field { margin-bottom: 16px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .drop {
+      border: 1.5px dashed #93c5fd; background: #f8fbff; border-radius: 12px;
+      padding: 13px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 13.5px; color: #475569;
+    }
+    .drop input { max-width: 220px; font-size: 13px; }
+    .btn {
+      border: 0; border-radius: 12px; padding: 13px 20px; cursor: pointer;
+      font-size: 15px; font-weight: 750; color: #fff;
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      box-shadow: 0 8px 22px rgba(37, 99, 235, .28);
+      transition: transform .12s ease, box-shadow .12s ease, opacity .12s;
+    }
+    .btn:hover { transform: translateY(-1px); box-shadow: 0 11px 26px rgba(37, 99, 235, .34); }
+    .btn:disabled { opacity: .6; cursor: not-allowed; transform: none; }
+    .btn.secondary {
+      background: #fff; color: var(--blue-dark); border: 1.5px solid #bfdbfe; box-shadow: none;
+    }
+    .btn.block { width: 100%; }
+    .note {
+      margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: #f8fafc;
+      border: 1px solid #e2e8f0; color: #475569; font-size: 13px; line-height: 1.5;
+    }
+    .note strong { color: var(--ink); }
+    .status { display: none; margin-top: 20px; border-radius: 14px; padding: 16px; border: 1px solid #bfdbfe; background: #eff6ff; }
+    .status.show { display: block; }
+    .status-head { display: flex; align-items: center; gap: 10px; font-weight: 750; color: var(--blue-dark); }
+    .spinner {
+      width: 18px; height: 18px; border-radius: 50%; flex: 0 0 auto;
+      border: 2.5px solid #bfdbfe; border-top-color: var(--blue); animation: spin .9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .status-text { margin-top: 8px; color: #334155; font-size: 14px; line-height: 1.5; }
+    .status.done { border-color: #86efac; background: var(--green-bg); }
+    .status.done .status-head { color: var(--green); }
+    .status.error { border-color: #fca5a5; background: var(--red-bg); }
+    .status.error .status-head { color: var(--red); }
+    .status-actions { margin-top: 13px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .download-link {
+      display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
+      background: #16a34a; color: #fff; font-weight: 750; font-size: 14.5px;
+      padding: 11px 17px; border-radius: 11px; box-shadow: 0 6px 16px rgba(22, 163, 74, .25);
+    }
+    .error-help { margin-top: 9px; font-size: 13.5px; color: #7f1d1d; line-height: 1.5; }
+    .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 20px; }
+    .feature { background: rgba(255, 255, 255, .72); border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px; font-size: 13px; color: #475569; line-height: 1.45; }
+    .feature b { display: block; color: var(--ink); font-size: 13.5px; margin-bottom: 4px; }
+    footer { text-align: center; color: #94a3b8; font-size: 12.5px; margin-top: 22px; }
+    @media (max-width: 640px) {
+      .page { padding-top: 26px; }
+      .card { padding: 16px; border-radius: 16px; }
+      .row, .features { grid-template-columns: 1fr; }
+      .drop { flex-direction: column; align-items: flex-start; }
+      .drop input { max-width: 100%; }
+      .tab small { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="hero">
+      <span class="badge">Cookie-free Transcript to Notes</span>
+      <h1>Turn any lecture transcript into exam-ready notes</h1>
+      <p class="sub">Paste a YouTube link or upload your own transcript. Gemini fixes caption errors, reconstructs missing board steps and formulas, and adds a simple Hinglish “Samjho Asaan Bhasha Mein” box after every concept.</p>
+    </div>
+
+    <div class="card">
+      <div class="tabs" role="tablist">
+        <button class="tab active" id="tab-youtube" role="tab" aria-selected="true" onclick="setMode('youtube')">
+          Mode A — YouTube Link
+          <small>Automatic transcript fetch</small>
+        </button>
+        <button class="tab" id="tab-manual" role="tab" aria-selected="false" onclick="setMode('manual')">
+          Mode B — Paste / Upload Transcript
+          <small>Paste text or .txt / .srt file</small>
+        </button>
+      </div>
+
+      <!-- MODE A -->
+      <div class="panel active" id="panel-youtube">
+        <div class="field">
+          <label for="yt-url">YouTube video link</label>
+          <input id="yt-url" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="yt-title">Notes title <span class="hint">(optional — video title is fetched automatically)</span></label>
+          <input id="yt-title" type="text" placeholder="e.g. Lens Maker Formula — Class 12 Physics" autocomplete="off" />
+        </div>
+        <button class="btn block" id="yt-submit" onclick="submitYouTube()">Generate Exam Notes</button>
+        <div class="note">
+          <strong>No cookies needed.</strong> We try to fetch the video’s transcript automatically without login. If YouTube blocks automatic fetch on the server, you’ll get a clear message with a one-click switch to <strong>Mode B</strong>.
+        </div>
+      </div>
+
+      <!-- MODE B -->
+      <div class="panel" id="panel-manual">
+        <div class="row">
+          <div class="field">
+            <label for="manual-title">Notes title <span class="hint">(optional)</span></label>
+            <input id="manual-title" type="text" placeholder="e.g. Newton's Laws — Lecture Notes" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="manual-file">Upload transcript file <span class="hint">(.txt / .srt / .vtt)</span></label>
+            <input id="manual-file" type="file" accept=".txt,.srt,.vtt,text/plain" onchange="showFileName()" />
+            <div class="hint" id="file-name" style="margin-top:5px;"></div>
+          </div>
+        </div>
+        <div class="field">
+          <label for="manual-text">Paste transcript text <span class="hint">(or leave empty and upload a file above)</span></label>
+          <textarea id="manual-text" placeholder="Paste the lecture transcript here — typed notes, auto-captions, .srt or .vtt content all work..."></textarea>
+        </div>
+        <button class="btn block" id="manual-submit" onclick="submitManual()">Generate Exam Notes</button>
+        <div class="note">
+          <strong>How to get a transcript:</strong> open the YouTube video, expand the description, click <strong>Show transcript</strong>, then copy-paste the text here or save it as a .txt file and upload it. Timestamps in .srt / .vtt files are removed automatically.
+        </div>
+      </div>
+
+      <div class="status" id="status">
+        <div class="status-head"><span class="spinner" id="spinner"></span><span id="status-title">Working…</span></div>
+        <div class="status-text" id="status-text"></div>
+        <div class="error-help" id="error-help" style="display:none;"></div>
+        <div class="status-actions" id="status-actions"></div>
+      </div>
+    </div>
+
+    <div class="features">
+      <div class="feature"><b>Smart AI correction</b>Fixes speech-to-text typos, technical terms and symbols using lecture context.</div>
+      <div class="feature"><b>Missing board steps</b>Reconstructs formulas and derivation steps the teacher wrote silently on the board.</div>
+      <div class="feature"><b>Hinglish Samjho boxes</b>Every concept and derivation gets a friendly “Samjho Asaan Bhasha Mein” explanation.</div>
+    </div>
+
+    <footer>Board2Notes · Clean transcript-to-notes PDF · No video screenshots, no cookies</footer>
+  </div>
+
+  <script>
+    let mode = 'youtube';
+    let pollTimer = null;
+    let activeJobId = null;
+    const $ = (id) => document.getElementById(id);
+
+    function setMode(next) {
+      mode = next;
+      $('tab-youtube').classList.toggle('active', next === 'youtube');
+      $('tab-manual').classList.toggle('active', next === 'manual');
+      $('tab-youtube').setAttribute('aria-selected', next === 'youtube');
+      $('tab-manual').setAttribute('aria-selected', next === 'manual');
+      $('panel-youtube').classList.toggle('active', next === 'youtube');
+      $('panel-manual').classList.toggle('active', next === 'manual');
+      resetStatus();
+    }
+
+    function showFileName() {
+      const f = $('manual-file').files[0];
+      $('file-name').textContent = f ? `Selected: ${f.name}` : '';
+    }
+
+    function resetStatus() {
+      $('status').className = 'status';
+      $('error-help').style.display = 'none';
+      $('status-actions').innerHTML = '';
+    }
+
+    function setBusy(busy) {
+      $('yt-submit').disabled = busy;
+      $('manual-submit').disabled = busy;
+    }
+
+    function showStatus(kind, title, text, extraHtml = '') {
+      const box = $('status');
+      box.className = 'status show ' + kind;
+      $('spinner').style.display = kind === 'working' ? 'inline-block' : 'none';
+      $('status-title').textContent = title;
+      $('status-text').textContent = text || '';
+      if (extraHtml) {
+        $('status-actions').innerHTML = extraHtml;
+      } else {
+        $('status-actions').innerHTML = '';
+      }
+    }
+
+    function working(title, text) {
+      $('error-help').style.display = 'none';
+      showStatus('working', title, text);
+    }
+
+    function switchToManualMessage() {
+      $('error-help').style.display = 'block';
+      $('error-help').textContent = 'Tip: switch to Mode B below, paste the transcript text or upload a .txt / .srt file, and generate the exact same Notes PDF without cookies.';
+      const btn = document.createElement('button');
+      btn.className = 'btn secondary';
+      btn.textContent = 'Switch to Mode B';
+      btn.onclick = () => { setMode('manual'); $('manual-text').focus(); };
+      $('status-actions').appendChild(btn);
+    }
+
+    async function submitYouTube() {
+      const url = $('yt-url').value.trim();
+      if (!url) {
+        showStatus('error', 'Please enter a YouTube link', 'Example: https://www.youtube.com/watch?v=...');
+        $('yt-url').focus();
+        return;
+      }
+      startRequest('/api/notes/youtube', (() => {
+        const fd = new FormData();
+        fd.append('url', url);
+        fd.append('title', $('yt-title').value.trim());
+        return fd;
+      })(), 'youtube');
+    }
+
+    async function submitManual() {
+      const text = $('manual-text').value.trim();
+      const file = $('manual-file').files[0];
+      if (!text && !file) {
+        showStatus('error', 'Please paste transcript text or choose a .txt / .srt file', 'One of the two is required in Mode B.');
+        return;
+      }
+      const fd = new FormData();
+      fd.append('text', text);
+      fd.append('title', $('manual-title').value.trim());
+      if (file) fd.append('file', file, file.name);
+      startRequest('/api/notes/manual', fd, 'manual');
+    }
+
+    async function startRequest(endpoint, formData, requestMode) {
+      setBusy(true);
+      $('error-help').style.display = 'none';
+      working('Starting…', 'Sending your transcript to the notes generator.');
+      try {
+        const res = await fetch(endpoint, { method: 'POST', body: formData });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || data.detail || `Request failed (${res.status})`);
+        }
+        if (!data.job_id) throw new Error('Server did not return a job id.');
+        activeJobId = data.job_id;
+        pollStatus(data.job_id, requestMode);
+      } catch (err) {
+        setBusy(false);
+        showStatus('error', 'Could not start note generation', err.message || String(err));
+        if (requestMode === 'youtube') switchToManualMessage();
+      }
+    }
+
+    function pollStatus(jobId, requestMode) {
+      if (pollTimer) clearInterval(pollTimer);
+      const tick = async () => {
+        try {
+          const res = await fetch(`/status/${encodeURIComponent(jobId)}`, { cache: 'no-store' });
+          const data = await res.json();
+          if (data.state === 'done' && data.has_notes) {
+            clearInterval(pollTimer); pollTimer = null; setBusy(false);
+            showStatus('done', 'Your exam-ready AI Notes PDF is ready', data.title || 'Lecture notes',
+              `<a class="download-link" href="/download/${encodeURIComponent(jobId)}/notes" target="_blank" rel="noopener">Download Notes PDF</a>`);
+            return;
+          }
+          if (data.state === 'error') {
+            clearInterval(pollTimer); pollTimer = null; setBusy(false);
+            const msg = data.error || data.status || 'Something went wrong while generating notes.';
+            showStatus('error', 'Notes generation failed', msg);
+            if (requestMode === 'youtube') switchToManualMessage();
+            return;
+          }
+          working('Generating notes…', data.status || 'Working on your notes…');
+        } catch (err) {
+          // transient network hiccup: keep polling
+        }
+      };
+      tick();
+      pollTimer = setInterval(tick, 1800);
+    }
+  </script>
+</body>
+</html>
